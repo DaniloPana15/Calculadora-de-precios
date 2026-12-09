@@ -47,6 +47,9 @@
         <button class="tab-btn tab-btn-img" id="tab-meli" onclick="cambiarModo('meli')">
             <img src="meli-logo.png" alt="Mercado Libre" class="btn-full-img">
         </button>
+        <button class="tab-btn tab-btn-img" id="tab-tiendanube" onclick="cambiarModo('tiendanube')">
+            <img src="tiendanube-logo.png" alt="Tiendanube" class="btn-full-img" referrerpolicy="no-referrer">
+        </button>
     </div>
 
     <h2 id="titulo-seccion">Armado de Precios Directo</h2>
@@ -201,6 +204,106 @@
         </div>
     </div>
 
+    <!-- PANEL 3: TIENDANUBE + META ADS -->
+    <div id="panel-tiendanube" style="display:none;">
+        <div class="form-section-title tn-section-title">1. Costo y Margen deseado</div>
+        <div class="grid-2">
+            <div class="input-group">
+                <label for="costoProductoTN">COSTO PRODUCTO ($)</label>
+                <input type="text" id="costoProductoTN" inputmode="numeric" placeholder="Ej: 15.000" oninput="formatearEntrada(this)">
+            </div>
+            <div class="input-group">
+                <div class="label-with-badge">
+                    <label for="margenGananciaTN">% MARGEN OBJETIVO</label>
+                    <button type="button" class="btn-badge" onclick="usarMargenRecomendado('tiendanube')">70%</button>
+                </div>
+                <input type="text" id="margenGananciaTN" inputmode="decimal" placeholder="70" value="70" oninput="calcular()">
+            </div>
+        </div>
+
+        <div class="form-section-title tn-section-title">2. Parámetros de Tiendanube y Meta Ads</div>
+        <div class="input-group">
+            <label for="planTiendanube">PLAN TIENDANUBE</label>
+            <select id="planTiendanube" onchange="actualizarReglasTiendanube()">
+                <option value="inicial">Inicial ($0/mes - Solo Pago Nube)</option>
+                <option value="esencial">Esencial (2% medios externos)</option>
+                <option value="impulso">Impulso (1% medios externos)</option>
+                <option value="escala">Escala (0,7% medios externos)</option>
+            </select>
+        </div>
+
+        <div class="input-group">
+            <label for="pasarelaTN">PASARELA Y ACREDITACIÓN</label>
+            <select id="pasarelaTN" onchange="actualizarReglasTiendanube()">
+                <option value="pn_1d">Pago Nube Tarjeta/MODO - 1 día (6,40% + IVA)</option>
+                <option value="pn_7d">Pago Nube Tarjeta/MODO - 7 días (4,45% + IVA)</option>
+                <option value="pn_14d">Pago Nube Tarjeta/MODO - 14 días (3,50% + IVA)</option>
+                <option value="pn_30d">Pago Nube Tarjeta/MODO - 30 días (2,99% + IVA)</option>
+                <option value="pn_transf">Pago Nube Transferencia (1,50% + IVA)</option>
+                <option value="mp_instante">Mercado Pago - Al instante (6,29% + IVA + % Plan)</option>
+                <option value="mp_14d">Mercado Pago - 14 días (3,99% + IVA + % Plan)</option>
+                <option value="mp_35d">Mercado Pago - 35 días (1,49% + IVA + % Plan)</option>
+            </select>
+            <div id="avisoPlanInicialTN" class="aviso-tn" style="display:none;">
+                El plan Inicial solo admite Pago Nube. Se ajustó la pasarela automáticamente.
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group">
+                <label for="cuotasTN">CUOTAS SIN INTERÉS</label>
+                <select id="cuotasTN" onchange="calcular()">
+                    <option value="1">1 pago / Con interés cliente (0%)</option>
+                    <option value="2">2 cuotas sin interés (4,4% + IVA)</option>
+                    <option value="3">3 cuotas sin interés (10,2% + IVA)</option>
+                    <option value="6">6 cuotas sin interés (10,3% + IVA)</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label for="envioTNModo">ENVÍO EN TIENDA</label>
+                <select id="envioTNModo" onchange="actualizarEnvioTN()">
+                    <option value="cliente">Lo paga el cliente ($0)</option>
+                    <option value="gratis">Envío Gratis (Lo absorbo yo)</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="contenedorCostoEnvioTN" class="input-group" style="display:none;">
+            <label for="costoEnvioTN">COSTO ENVÍO ABSORBIDO ($)</label>
+            <input type="text" id="costoEnvioTN" inputmode="numeric" placeholder="Ej: 8.500" oninput="formatearEntrada(this)">
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group">
+                <label for="tipoAdsTN">PUBLICIDAD META ADS</label>
+                <select id="tipoAdsTN" onchange="cambiarTipoAdsTN()">
+                    <option value="pct">% sobre venta (ACOS / ROAS)</option>
+                    <option value="cpa">Costo fijo por venta (CPA $)</option>
+                </select>
+                <input type="text" id="valorAdsTN" inputmode="decimal" value="15" placeholder="15" oninput="manejarInputAdsTN()" style="margin-top: 8px;">
+            </div>
+            <div class="input-group">
+                <label for="porcentajeImpuestosTN">% IMPUESTOS / IIBB / SIRTAC</label>
+                <input type="text" id="porcentajeImpuestosTN" inputmode="decimal" value="3" placeholder="3" oninput="calcular()">
+            </div>
+        </div>
+
+        <div class="summary-card summary-card-tn">
+            <div class="summary-item">
+                <span class="summary-label">Comisión Pasarela c/IVA</span>
+                <span class="summary-value" id="tnSummaryPasarela">7.7%</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">Comisión Tiendanube</span>
+                <span class="summary-value" id="tnSummaryPlan">0%</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">Cuotas + Impuestos</span>
+                <span class="summary-value" id="tnSummaryCuotasImp">3.0%</span>
+            </div>
+        </div>
+    </div>
+
     <!-- ESTRATEGIA DE DESCUENTO (GLOBAL) -->
     <div class="form-section-title" style="text-align: center; border-bottom: none; margin-top: 24px;">3. Estrategia de Promoción (Opcional)</div>
     <div class="input-group" style="max-width: 220px; margin: 0 auto 20px auto;">
@@ -225,19 +328,27 @@
 
     <!-- DESGLOSE DE RESULTADOS -->
     <div class="res-row">
-        <span>Comisión Plataforma / Servicio</span>
+        <span id="label-comision-principal">Comisión Plataforma / Servicio</span>
         <span id="comisionCobrada">$0</span>
+    </div>
+    <div id="row-comision-tn" class="res-row" style="display:none;">
+        <span>Comisión Tiendanube (Plan)</span>
+        <span id="montoComisionTN">$0</span>
+    </div>
+    <div id="row-cuotas-tn" class="res-row" style="display:none;">
+        <span>Costo de Financiación / Cuotas</span>
+        <span id="montoCuotasTN">$0</span>
     </div>
     <div id="row-fijo-meli" class="res-row" style="display:none;">
         <span>Costo Fijo por Unidad MeLi</span>
         <span id="montoFijoMeli">$0</span>
     </div>
     <div id="row-envio-directo" class="res-row" style="display:none;">
-        <span>Costo de Envío Incluido</span>
+        <span id="label-envio-directo">Costo de Envío Incluido</span>
         <span id="montoEnvioDirecto">$0</span>
     </div>
     <div id="row-ads" class="res-row" style="display:none;">
-        <span>Reserva Publicidad / Product Ads</span>
+        <span id="label-ads">Reserva Publicidad / Product Ads</span>
         <span id="montoAds">$0</span>
     </div>
     <div id="row-impuestos" class="res-row" style="display:none;">
@@ -252,7 +363,7 @@
         <span id="gananciaNeta">$0</span>
     </div>
     <div id="row-ganancia-organica" class="res-row profit" style="display:none;">
-        <span>Ganancia Neta (Venta Orgánica)</span>
+        <span id="label-ganancia-organica">Ganancia Neta (Venta Orgánica)</span>
         <span id="gananciaOrganica" style="color:#00ff66;">$0</span>
     </div>
 
