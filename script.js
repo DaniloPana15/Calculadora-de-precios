@@ -1,5 +1,34 @@
+/* ============================================================================
+ * CONFIGURACIÓN DE TARIFAS DINÁMICAS DESDE GOOGLE SHEETS (CSV)
+ * ============================================================================
+ * 1. Armá una planilla en Google Sheets con estas 6 columnas exactas (fila 1):
+ *    tipo | courier_o_plataforma | zona_o_clave | modalidad | peso_o_parametro | valor
+ *
+ * 2. Ejemplos de filas válidas:
+ *    logistica  | CA          | nacional            | domicilio | 1    | 24900
+ *    logistica  | ANDREANI    | regional            | sucursal  | 5    | 14500
+ *    logistica  | OCA         | nacional            | sucursal  | 10   | 28000
+ *    tiendanube | envio_nube  |                     |           |      | 6500
+ *    tiendanube | app_moto    |                     |           |      | 6500
+ *    tiendanube | correo_arg  |                     |           |      | 7500
+ *    tiendanube | andreani    |                     |           |      | 8500
+ *    tiendanube | oca         |                     |           |      | 9500
+ *    meli       | general     | costo_fijo          |           |      | 1500
+ *    meli       | general     | umbral_envio        |           |      | 33000
+ *    meta       | fecha_actualizacion |               |           |      | Diciembre 2026
+ *
+ * 3. En Google Sheets: Archivo -> Compartir -> Publicar en la web -> Formato CSV,
+ *    y pegá el enlace debajo dentro de URL_TARIFAS_SHEET.
+ * ============================================================================ */
+const URL_TARIFAS_SHEET = "";
+const FECHA_ACTUALIZACION_DEFAULT = "Diciembre 2026";
+const TARIFAS_CACHE_KEY = "tarifas_cache_v1";
+
 let correoSeleccionado = 'CA';
 let modoActual = 'logistica';
+
+let costoFijoBaseMeli = 1500;
+let umbralEnvioMeli = 33000;
 
 const CATEGORIAS_MELI = [
     { id: 'general', nombre: 'General / Estándar', clasica: 0.14, premium: 0.29, envioBase: 6500 },
@@ -103,6 +132,230 @@ const CUOTAS_TN = {
     '3': 0.102,
     '6': 0.103
 };
+
+const TARIFAS_COURIER_TN = {
+    envio_nube: {
+        labelBase: 'Envío Nube (Correo Arg. / Andreani / E-pick)',
+        valor: 6500
+    },
+    app_moto: {
+        labelBase: 'Envío en el día por App (Uber / Cabify Envíos CABA)',
+        valor: 6500
+    },
+    correo_arg: {
+        labelBase: 'Correo Argentino (PAQ.AR / Sucursal)',
+        valor: 7500
+    },
+    andreani: {
+        labelBase: 'Andreani (Estándar / Domicilio)',
+        valor: 8500
+    },
+    oca: {
+        labelBase: 'OCA (e-Pak / Sucursal)',
+        valor: 9500
+    }
+};
+
+function parsearCSV(textoCSV) {
+    const filas = [];
+    let filaActual = [];
+    let campoActual = '';
+    let dentroComillas = false;
+
+    for (let i = 0; i < textoCSV.length; i++) {
+        const ch = textoCSV[i];
+        const next = textoCSV[i + 1];
+
+        if (dentroComillas) {
+            if (ch === '"' && next === '"') {
+                campoActual += '"';
+                i++;
+            } else if (ch === '"') {
+                dentroComillas = false;
+            } else {
+                campoActual += ch;
+            }
+        } else {
+            if (ch === '"') {
+                dentroComillas = true;
+            } else if (ch === ',') {
+                filaActual.push(campoActual.trim());
+                campoActual = '';
+            } else if (ch === '\r' || ch === '\n') {
+                if (ch === '\r' && next === '\n') i++;
+                filaActual.push(campoActual.trim());
+                if (filaActual.some(col => col !== '')) {
+                    filas.push(filaActual);
+                }
+                filaActual = [];
+                campoActual = '';
+            } else {
+                campoActual += ch;
+            }
+        }
+    }
+
+    if (campoActual.length > 0 || filaActual.length > 0) {
+        filaActual.push(campoActual.trim());
+        if (filaActual.some(col => col !== '')) {
+            filas.push(filaActual);
+        }
+    }
+
+    if (filas.length === 0) return [];
+
+    const primeraFila = filas[0].map(c => c.toLowerCase());
+    const tieneCabecera = primeraFila.includes('tipo') || primeraFila.includes('valor');
+    const datos = tieneCabecera ? filas.slice(1) : filas;
+
+    return datos.map(cols => ({
+        tipo: (cols[0] || '').toLowerCase(),
+        courier_o_plataforma: cols[1] || '',
+        zona_o_clave: cols[2] || '',
+        modalidad: cols[3] || '',
+        peso_o_parametro: cols[4] || '',
+        valor: cols[5] || ''
+    }));
+}
+
+function actualizarOpcionesCourierTN() {
+    const selectCourierTN = document.getElementById('courierTN');
+    if (!selectCourierTN) return;
+
+    Object.keys(TARIFAS_COURIER_TN).forEach(clave => {
+        const opcion = selectCourierTN.querySelector(`option[value="${clave}"]`);
+        const info = TARIFAS_COURIER_TN[clave];
+        if (opcion && info) {
+            opcion.innerText = `${info.labelBase} - Est. $${info.valor.toLocaleString('es-AR')}`;
+        }
+    });
+}
+
+function actualizarBadgeEstadoTarifas(fechaTexto) {
+    const el = document.getElementById('estadoTarifas');
+    if (!el) return;
+    el.innerText = `🟢 Tarifas de referencia: ${fechaTexto || FECHA_ACTUALIZACION_DEFAULT}`;
+}
+
+function aplicarFilasTarifas(filas) {
+    let fechaLeida = FECHA_ACTUALIZACION_DEFAULT;
+
+    filas.forEach(fila => {
+        const tipo = (fila.tipo || '').trim().toLowerCase();
+        const col2 = (fila.courier_o_plataforma || '').trim();
+        const col3 = (fila.zona_o_clave || '').trim();
+        const col4 = (fila.modalidad || '').trim().toLowerCase();
+        const col5 = (fila.peso_o_parametro || '').trim();
+        const valorRaw = (fila.valor || '').trim();
+
+        if (!tipo || !valorRaw) return;
+
+        if (tipo === 'meta') {
+            const claveMeta = (col2 || col3).toLowerCase();
+            if (claveMeta === 'fecha_actualizacion' || claveMeta === 'fecha') {
+                fechaLeida = valorRaw;
+            }
+            return;
+        }
+
+        const valorNumerico = parseFloat(valorRaw.replace(/\./g, '').replace(',', '.'));
+        if (isNaN(valorNumerico)) return;
+
+        if (tipo === 'logistica') {
+            const courier = col2.toUpperCase();
+            const zona = col3.toLowerCase();
+            if (TARIFAS[courier]?.[zona]?.[col4] && col5) {
+                TARIFAS[courier][zona][col4][col5] = valorNumerico;
+            }
+        } else if (tipo === 'tiendanube') {
+            const claveTN = (col2 || col3).toLowerCase();
+            if (TARIFAS_COURIER_TN[claveTN]) {
+                TARIFAS_COURIER_TN[claveTN].valor = valorNumerico;
+            }
+        } else if (tipo === 'meli') {
+            const claveMeli = (col3 || col2 || col5).toLowerCase();
+            if (claveMeli === 'costo_fijo' || claveMeli === 'costofijo') {
+                costoFijoBaseMeli = valorNumerico;
+            } else if (claveMeli === 'umbral_envio' || claveMeli === 'umbralenvio') {
+                umbralEnvioMeli = valorNumerico;
+            }
+        }
+    });
+
+    actualizarOpcionesCourierTN();
+    actualizarBadgeEstadoTarifas(fechaLeida);
+
+    const displayFijo = document.getElementById('displayCostoFijo');
+    if (displayFijo) {
+        displayFijo.innerText = '$' + costoFijoBaseMeli.toLocaleString('es-AR');
+    }
+
+    const selectCourierTN = document.getElementById('courierTN');
+    const inputCostoTN = document.getElementById('costoEnvioTN');
+    if (selectCourierTN && inputCostoTN && selectCourierTN.value !== 'manual' && TARIFAS_COURIER_TN[selectCourierTN.value]) {
+        if (document.getElementById('envioTNModo')?.value === 'gratis') {
+            inputCostoTN.value = TARIFAS_COURIER_TN[selectCourierTN.value].valor.toLocaleString('es-AR');
+        }
+    }
+
+    calcularCostoFlete();
+    calcular();
+}
+
+function cargarDesdeCacheLocal() {
+    try {
+        const raw = localStorage.getItem(TARIFAS_CACHE_KEY);
+        if (!raw) {
+            actualizarOpcionesCourierTN();
+            actualizarBadgeEstadoTarifas(FECHA_ACTUALIZACION_DEFAULT);
+            return false;
+        }
+        const cache = JSON.parse(raw);
+        if (cache && Array.isArray(cache.filas) && cache.filas.length > 0) {
+            aplicarFilasTarifas(cache.filas);
+            return true;
+        }
+    } catch (e) {
+        // Fallback silencioso a tarifas por defecto
+    }
+    actualizarOpcionesCourierTN();
+    actualizarBadgeEstadoTarifas(FECHA_ACTUALIZACION_DEFAULT);
+    return false;
+}
+
+async function cargarTarifasDinamicas() {
+    const urlLimpia = (typeof URL_TARIFAS_SHEET === 'string') ? URL_TARIFAS_SHEET.trim() : '';
+    const esUrlValida = /^https?:\/\/.+/i.test(urlLimpia);
+
+    if (!esUrlValida) {
+        cargarDesdeCacheLocal();
+        return;
+    }
+
+    try {
+        const respuesta = await fetch(urlLimpia, { cache: 'no-store' });
+        if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+
+        const textoCSV = await respuesta.text();
+        const filas = parsearCSV(textoCSV);
+
+        if (filas.length > 0) {
+            aplicarFilasTarifas(filas);
+            try {
+                localStorage.setItem(TARIFAS_CACHE_KEY, JSON.stringify({
+                    filas,
+                    timestamp: Date.now()
+                }));
+            } catch (errStorage) {
+                // Ignorar si localStorage no está disponible
+            }
+        } else {
+            cargarDesdeCacheLocal();
+        }
+    } catch (error) {
+        cargarDesdeCacheLocal();
+    }
+}
 
 function cambiarModo(modo) {
     modoActual = modo;
@@ -208,6 +461,8 @@ function actualizarReglasTiendanube() {
     const planEl = document.getElementById('planTiendanube');
     const pasarelaEl = document.getElementById('pasarelaTN');
     const avisoEl = document.getElementById('avisoPlanInicialTN');
+    const courierTNEl = document.getElementById('courierTN');
+    const costoEnvioTNEl = document.getElementById('costoEnvioTN');
     if (!planEl || !pasarelaEl) return;
 
     const esInicial = planEl.value === 'inicial';
@@ -221,8 +476,19 @@ function actualizarReglasTiendanube() {
         if (avisoEl) avisoEl.style.display = 'block';
     } else if (!esInicial && avisoEl) {
         avisoEl.style.display = 'none';
-    } else if (esInicial && avisoEl && !pasarelaEl.value.startsWith('mp_')) {
-        // Keep notice hidden unless user switched from MP to Inicial
+    }
+
+    if (courierTNEl) {
+        const opcionOCA = courierTNEl.querySelector('option[value="oca"]');
+        if (opcionOCA) {
+            opcionOCA.disabled = esInicial;
+        }
+        if (esInicial && courierTNEl.value === 'oca') {
+            courierTNEl.value = 'envio_nube';
+            if (costoEnvioTNEl) {
+                costoEnvioTNEl.value = TARIFAS_COURIER_TN.envio_nube.valor.toLocaleString('es-AR');
+            }
+        }
     }
 
     calcular();
@@ -231,10 +497,93 @@ function actualizarReglasTiendanube() {
 function actualizarEnvioTN() {
     const modoEnvio = document.getElementById('envioTNModo');
     const contenedorCosto = document.getElementById('contenedorCostoEnvioTN');
+    const selectCourier = document.getElementById('courierTN');
+    const inputCostoEnvio = document.getElementById('costoEnvioTN');
     if (!modoEnvio || !contenedorCosto) return;
 
-    contenedorCosto.style.display = (modoEnvio.value === 'gratis') ? 'block' : 'none';
+    const esGratis = modoEnvio.value === 'gratis';
+    contenedorCosto.style.display = esGratis ? 'block' : 'none';
+
+    if (esGratis && inputCostoEnvio && !inputCostoEnvio.value.trim()) {
+        if (selectCourier) selectCourier.value = 'envio_nube';
+        inputCostoEnvio.value = TARIFAS_COURIER_TN.envio_nube.valor.toLocaleString('es-AR');
+    }
+
     calcular();
+}
+
+function seleccionarCourierTN() {
+    const selectCourier = document.getElementById('courierTN');
+    const inputCostoEnvio = document.getElementById('costoEnvioTN');
+    if (!selectCourier || !inputCostoEnvio) return;
+
+    const seleccion = selectCourier.value;
+    if (seleccion === 'manual') {
+        inputCostoEnvio.value = '';
+        inputCostoEnvio.focus();
+    } else if (TARIFAS_COURIER_TN[seleccion]) {
+        inputCostoEnvio.value = TARIFAS_COURIER_TN[seleccion].valor.toLocaleString('es-AR');
+    }
+
+    calcular();
+}
+
+function manejarInputCostoEnvioTN(input) {
+    let valorLimpio = input.value.replace(/\D/g, '');
+    if (valorLimpio) {
+        input.value = parseInt(valorLimpio, 10).toLocaleString('es-AR');
+    } else {
+        input.value = '';
+    }
+
+    const selectCourier = document.getElementById('courierTN');
+    if (selectCourier && selectCourier.value !== 'manual') {
+        const valorActual = valorLimpio ? parseInt(valorLimpio, 10) : 0;
+        const tarifaEsperada = TARIFAS_COURIER_TN[selectCourier.value]?.valor;
+        if (valorActual !== tarifaEsperada) {
+            selectCourier.value = 'manual';
+        }
+    }
+
+    calcular();
+}
+
+function cargarEjemplo() {
+    if (modoActual === 'tiendanube') {
+        document.getElementById('costoProductoTN').value = '15.000';
+        document.getElementById('margenGananciaTN').value = '70';
+
+        const envioModoEl = document.getElementById('envioTNModo');
+        const courierEl = document.getElementById('courierTN');
+        const costoEnvioEl = document.getElementById('costoEnvioTN');
+        const contenedorEnvioEl = document.getElementById('contenedorCostoEnvioTN');
+
+        if (envioModoEl) envioModoEl.value = 'gratis';
+        if (contenedorEnvioEl) contenedorEnvioEl.style.display = 'block';
+        if (courierEl) courierEl.value = 'envio_nube';
+        if (costoEnvioEl) {
+            costoEnvioEl.value = TARIFAS_COURIER_TN.envio_nube.valor.toLocaleString('es-AR');
+        }
+
+        const tipoAdsEl = document.getElementById('tipoAdsTN');
+        const valorAdsEl = document.getElementById('valorAdsTN');
+        if (tipoAdsEl) tipoAdsEl.value = 'pct';
+        if (valorAdsEl) {
+            valorAdsEl.inputMode = 'decimal';
+            valorAdsEl.placeholder = '15';
+            valorAdsEl.value = '15';
+        }
+
+        calcular();
+    } else if (modoActual === 'meli') {
+        document.getElementById('costoProductoMeli').value = '15.000';
+        document.getElementById('margenGananciaMeli').value = '70';
+        calcular();
+    } else {
+        document.getElementById('costoProductoLog').value = '15.000';
+        document.getElementById('margenGananciaLog').value = '70';
+        calcularCostoFlete();
+    }
 }
 
 function cambiarTipoAdsTN() {
@@ -492,11 +841,11 @@ function calcular() {
             return;
         }
 
-        costoFijoUnidad = 1500;
+        costoFijoUnidad = costoFijoBaseMeli;
         let subtotalFijo = costoProd + gananciaObjetivo + costoEnvioFinal + costoFijoUnidad;
         precioFinal = Math.ceil(subtotalFijo / (1 - tasaTotalCargas));
 
-        if (precioFinal >= 33000) {
+        if (precioFinal >= umbralEnvioMeli) {
             costoFijoUnidad = 0;
             subtotalFijo = costoProd + gananciaObjetivo + costoEnvioFinal + costoFijoUnidad;
             precioFinal = Math.ceil(subtotalFijo / (1 - tasaTotalCargas));
@@ -508,7 +857,10 @@ function calcular() {
             document.getElementById('displayCostoFijo').innerText = "$" + costoFijoUnidad.toLocaleString('es-AR');
         } else {
             rowFijoMeli.style.display = 'none';
-            document.getElementById('displayCostoFijo').innerText = "Exento (>$33k)";
+            const textoUmbral = (umbralEnvioMeli % 1000 === 0)
+                ? `$${umbralEnvioMeli / 1000}k`
+                : `$${umbralEnvioMeli.toLocaleString('es-AR')}`;
+            document.getElementById('displayCostoFijo').innerText = `Exento (>${textoUmbral})`;
         }
 
         comisionMonto = Math.round(precioFinal * pctMeli);
@@ -629,6 +981,7 @@ document.addEventListener('DOMContentLoaded', () => {
     calcularCostoFlete();
     actualizarReglasTiendanube();
     actualizarEnvioTN();
+    cargarTarifasDinamicas();
 
     const btnProbar = document.querySelector('.btn-hero-probar');
     const calculadoraSeccion = document.getElementById('calculadora');

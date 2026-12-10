@@ -53,6 +53,10 @@
     </div>
 
     <h2 id="titulo-seccion">Armado de Precios Directo</h2>
+    <div class="status-toolbar">
+        <div id="estadoTarifas" class="tarifas-badge">🟢 Tarifas de referencia: Diciembre 2026</div>
+        <button type="button" class="btn-ejemplo" onclick="cargarEjemplo()">✨ Probar con ejemplo</button>
+    </div>
     
     <!-- PANEL 1: LOGÍSTICA DIRECTA -->
     <div id="panel-logistica">
@@ -68,6 +72,7 @@
                     <button type="button" class="btn-badge" onclick="usarMargenRecomendado('logistica')">70%</button>
                 </div>
                 <input type="text" id="margenGananciaLog" inputmode="numeric" placeholder="70" value="70" oninput="calcular()">
+                <p class="microcopy-help">Ganancia limpia que querés obtener sobre el costo del producto.</p>
             </div>
         </div>
 
@@ -149,6 +154,7 @@
                     <button type="button" class="btn-badge" onclick="usarMargenRecomendado('meli')">70%</button>
                 </div>
                 <input type="text" id="margenGananciaMeli" inputmode="numeric" placeholder="70" value="70" oninput="calcular()">
+                <p class="microcopy-help">Ganancia limpia que querés obtener sobre el costo del producto.</p>
             </div>
         </div>
 
@@ -218,6 +224,7 @@
                     <button type="button" class="btn-badge" onclick="usarMargenRecomendado('tiendanube')">70%</button>
                 </div>
                 <input type="text" id="margenGananciaTN" inputmode="decimal" placeholder="70" value="70" oninput="calcular()">
+                <p class="microcopy-help">Ganancia limpia que querés obtener sobre el costo del producto.</p>
             </div>
         </div>
 
@@ -269,8 +276,18 @@
         </div>
 
         <div id="contenedorCostoEnvioTN" class="input-group" style="display:none;">
-            <label for="costoEnvioTN">COSTO ENVÍO ABSORBIDO ($)</label>
-            <input type="text" id="costoEnvioTN" inputmode="numeric" placeholder="Ej: 8.500" oninput="formatearEntrada(this)">
+            <label for="courierTN">MEDIO DE ENVÍO (REFERENCIA ESTIMADA)</label>
+            <select id="courierTN" onchange="seleccionarCourierTN()">
+                <option value="envio_nube">Envío Nube (Correo Arg. / Andreani / E-pick) - Est. $6.500</option>
+                <option value="app_moto">Envío en el día por App (Uber / Cabify Envíos CABA) - Est. $6.500</option>
+                <option value="correo_arg">Correo Argentino (PAQ.AR / Sucursal) - Est. $7.500</option>
+                <option value="andreani">Andreani (Estándar / Domicilio) - Est. $8.500</option>
+                <option value="oca">OCA (e-Pak / Sucursal) - Est. $9.500</option>
+                <option value="manual">Tarifa manual / Otro convenio</option>
+            </select>
+            <label for="costoEnvioTN" style="margin-top: 12px;">COSTO ENVÍO ABSORBIDO ($)</label>
+            <input type="text" id="costoEnvioTN" inputmode="numeric" placeholder="Ej: 6.500" oninput="manejarInputCostoEnvioTN(this)">
+            <p class="microcopy-help">Valor estimado editable. Se suma al precio final para que el envío gratis no salga de tu ganancia.</p>
         </div>
 
         <div class="grid-2">
@@ -281,6 +298,7 @@
                     <option value="cpa">Costo fijo por venta (CPA $)</option>
                 </select>
                 <input type="text" id="valorAdsTN" inputmode="decimal" value="15" placeholder="15" oninput="manejarInputAdsTN()" style="margin-top: 8px;">
+                <p class="microcopy-help">Porcentaje o monto fijo que reservás de cada venta para pagar anuncios.</p>
             </div>
             <div class="input-group">
                 <label for="porcentajeImpuestosTN">% IMPUESTOS / IIBB / SIRTAC</label>
@@ -322,6 +340,7 @@
         </div>
         
         <span id="precioPublicado" class="highlight">$0</span>
+        <p class="result-microcopy">Este precio ya cubre producto, comisiones, envío, impuestos y publicidad sin tocar tu ganancia.</p>
     </div>
 
     <hr>
