@@ -91,19 +91,35 @@
         </div>
 
         <div class="grid-2">
-            <div>
-                <label for="zonaEnvio">Destino</label>
-                <select id="zonaEnvio" onchange="calcularCostoFlete()">
-                    <option value="regional">Regional / Local</option>
-                    <option value="nacional" selected>Nacional</option>
+            <div class="input-group">
+                <label for="tipoTarifaLog">Tipo de Tarifa</label>
+                <select id="tipoTarifaLog" onchange="calcularCostoFlete()">
+                    <option value="ecommerce" selected>Cuenta E-commerce (MiCorreo / Convenio)</option>
+                    <option value="mostrador">Mostrador / Sucursal Particular</option>
                 </select>
             </div>
-            <div>
+            <div class="input-group">
+                <label for="zonaEnvio">Zona de Destino</label>
+                <select id="zonaEnvio" onchange="calcularCostoFlete()">
+                    <option value="z1">Z1: Local / AMBA (CABA / GBA)</option>
+                    <option value="z2" selected>Z2: Cercana (PBA, Cba, SF, ER, LP)</option>
+                    <option value="z3">Z3: Media (Norte y Cuyo)</option>
+                    <option value="z4">Z4: Lejana (Patagonia)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group">
                 <label for="modalidadEnvio">Modalidad</label>
                 <select id="modalidadEnvio" onchange="calcularCostoFlete()">
                     <option value="sucursal">A Sucursal</option>
                     <option value="domicilio" selected>A Domicilio</option>
                 </select>
+            </div>
+            <div class="input-group">
+                <label for="pesoRealLog">Peso Real (KG)</label>
+                <input type="text" id="pesoRealLog" inputmode="decimal" placeholder="Ej: 0.8" oninput="calcularVolumetrico()">
             </div>
         </div>
 
@@ -116,19 +132,37 @@
 
         <div class="grid-2">
             <div>
-                <label for="pesoPaquete">Peso Aforo Calculado</label>
+                <label for="pesoPaquete">Peso Cobrable / Tramo</label>
                 <select id="pesoPaquete" onchange="calcularCostoFlete()">
                     <option value="1">Hasta 1 kg</option>
                     <option value="5">Hasta 5 kg</option>
                     <option value="10">Hasta 10 kg</option>
+                    <option value="15">Hasta 15 kg</option>
                     <option value="manual">Manual / Convenio</option>
                 </select>
                 <div id="txtVolumetrico" class="subtext-vol"></div>
             </div>
             <div>
-                <label for="costoEnvio">Costo Envío ($)</label>
+                <label for="costoEnvio">Costo Flete ($)</label>
                 <input type="text" id="costoEnvio" inputmode="numeric" placeholder="Calculado..." oninput="formatearEntrada(this)" disabled>
             </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 12px;">
+            <div class="input-group">
+                <label for="costoEmbalajeLog">Costo de Embalaje ($)</label>
+                <input type="text" id="costoEmbalajeLog" inputmode="numeric" value="500" placeholder="500" oninput="formatearEntrada(this)">
+            </div>
+            <div class="input-group">
+                <label for="porcentajeImpuestosLog">% Impuestos / Retenciones</label>
+                <input type="text" id="porcentajeImpuestosLog" inputmode="decimal" value="0" placeholder="0" oninput="calcular()">
+                <p class="microcopy-help">IIBB / Link de pago o transferencia facturada.</p>
+            </div>
+        </div>
+
+        <div class="checkbox-row">
+            <input type="checkbox" id="incluirSeguroLog" onchange="calcular()">
+            <label for="incluirSeguroLog">Incluir Seguro / Valor Declarado (CA 3% &gt;$20k o $600 / And-OCA 1,5%)</label>
         </div>
 
         <div class="input-group">
@@ -275,18 +309,59 @@
             </div>
         </div>
 
-        <div id="contenedorCostoEnvioTN" class="input-group" style="display:none;">
+        <div id="contenedorCostoEnvioTN" class="input-group tn-shipping-box" style="display:none;">
             <label for="courierTN">MEDIO DE ENVÍO (REFERENCIA ESTIMADA)</label>
             <select id="courierTN" onchange="seleccionarCourierTN()">
-                <option value="envio_nube">Envío Nube (Correo Arg. / Andreani / E-pick) - Est. $6.500</option>
-                <option value="app_moto">Envío en el día por App (Uber / Cabify Envíos CABA) - Est. $6.500</option>
-                <option value="correo_arg">Correo Argentino (PAQ.AR / Sucursal) - Est. $7.500</option>
-                <option value="andreani">Andreani (Estándar / Domicilio) - Est. $8.500</option>
-                <option value="oca">OCA (e-Pak / Sucursal) - Est. $9.500</option>
+                <option value="envio_nube">Envío Nube (Correo Arg. / Andreani / E-pick)</option>
+                <option value="app_moto">Envío en el día por App (CABA/GBA)</option>
+                <option value="correo_arg">Correo Argentino (PAQ.AR)</option>
+                <option value="andreani">Andreani</option>
+                <option value="oca">OCA (e-Pak)</option>
                 <option value="manual">Tarifa manual / Otro convenio</option>
             </select>
-            <label for="costoEnvioTN" style="margin-top: 12px;">COSTO ENVÍO ABSORBIDO ($)</label>
-            <input type="text" id="costoEnvioTN" inputmode="numeric" placeholder="Ej: 6.500" oninput="manejarInputCostoEnvioTN(this)">
+
+            <div id="tnParametrosLogisticos">
+                <div class="grid-2" style="margin-top: 12px;">
+                    <div>
+                        <label for="zonaEnvioTN">Zona de Destino</label>
+                        <select id="zonaEnvioTN" onchange="actualizarTarifaAutomaticaTN()">
+                            <option value="z1">Z1: Local / AMBA</option>
+                            <option value="z2" selected>Z2: Cercana (PBA/Cba/SF)</option>
+                            <option value="z3">Z3: Media (Norte/Cuyo)</option>
+                            <option value="z4">Z4: Lejana (Patagonia)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="modalidadEnvioTN">Modalidad</label>
+                        <select id="modalidadEnvioTN" onchange="actualizarTarifaAutomaticaTN()">
+                            <option value="sucursal">A Sucursal</option>
+                            <option value="domicilio" selected>A Domicilio</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div>
+                        <label for="pesoRealTN">Peso Real (KG)</label>
+                        <input type="text" id="pesoRealTN" inputmode="decimal" placeholder="Ej: 0.8" oninput="calcularVolumetricoTN()">
+                    </div>
+                    <div>
+                        <label for="costoEmbalajeTN">Costo de Embalaje ($)</label>
+                        <input type="text" id="costoEmbalajeTN" inputmode="numeric" value="500" placeholder="500" oninput="manejarInputEmbalajeTN(this)">
+                    </div>
+                </div>
+
+                <label>Dimensiones del Paquete (CM)</label>
+                <div class="grid-3" style="margin-bottom: 6px;">
+                    <input type="text" id="anchoTN" placeholder="Ancho" inputmode="numeric" oninput="calcularVolumetricoTN()">
+                    <input type="text" id="altoTN" placeholder="Alto" inputmode="numeric" oninput="calcularVolumetricoTN()">
+                    <input type="text" id="largoTN" placeholder="Largo" inputmode="numeric" oninput="calcularVolumetricoTN()">
+                </div>
+                <div id="txtVolumetricoTN" class="subtext-vol" style="margin-bottom: 8px;"></div>
+            </div>
+
+            <label for="costoEnvioTN" style="margin-top: 10px;">COSTO ENVÍO + EMBALAJE ABSORBIDO ($)</label>
+            <input type="text" id="costoEnvioTN" inputmode="numeric" placeholder="Ej: 7.000" oninput="manejarInputCostoEnvioTN(this)">
             <p class="microcopy-help">Valor estimado editable. Se suma al precio final para que el envío gratis no salga de tu ganancia.</p>
         </div>
 
@@ -366,6 +441,14 @@
         <span id="label-envio-directo">Costo de Envío Incluido</span>
         <span id="montoEnvioDirecto">$0</span>
     </div>
+    <div id="row-embalaje-log" class="res-row" style="display:none;">
+        <span>Costo de Embalaje</span>
+        <span id="montoEmbalajeLog">$0</span>
+    </div>
+    <div id="row-seguro-log" class="res-row" style="display:none;">
+        <span>Seguro / Valor Declarado</span>
+        <span id="montoSeguroLog">$0</span>
+    </div>
     <div id="row-ads" class="res-row" style="display:none;">
         <span id="label-ads">Reserva Publicidad / Product Ads</span>
         <span id="montoAds">$0</span>
@@ -393,6 +476,46 @@
             <span id="badgeEstado" class="badge-status status-low" style="display:none;">Riesgo</span>
         </div>
     </div>
+
+    <!-- COMPARADOR DE CANALES EN TIEMPO REAL -->
+    <section class="comparator-card" id="comparador-canales">
+        <div class="comparator-header">
+            <h3>Comparativa Rápida entre Canales</h3>
+            <p class="microcopy-help">Mismo costo, margen, peso y zona aplicados a los 3 canales.</p>
+        </div>
+        <div class="comparator-table-wrap">
+            <table class="comparator-table">
+                <thead>
+                    <tr>
+                        <th>Canal</th>
+                        <th>Precio Final</th>
+                        <th>Costos Totales</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyComparador">
+                    <tr>
+                        <td>Logística Directa</td>
+                        <td>$0</td>
+                        <td>$0</td>
+                        <td><span class="comp-badge comp-neutral">-</span></td>
+                    </tr>
+                    <tr>
+                        <td>Tiendanube</td>
+                        <td>$0</td>
+                        <td>$0</td>
+                        <td><span class="comp-badge comp-neutral">-</span></td>
+                    </tr>
+                    <tr>
+                        <td>Mercado Libre</td>
+                        <td>$0</td>
+                        <td>$0</td>
+                        <td><span class="comp-badge comp-neutral">-</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </main>
 
 <script src="script.js"></script>
