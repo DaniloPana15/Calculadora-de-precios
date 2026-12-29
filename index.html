@@ -54,7 +54,7 @@
 
     <h2 id="titulo-seccion">Armado de Precios Directo</h2>
     <div class="status-toolbar">
-        <div id="estadoTarifas" class="tarifas-badge">🟢 Tarifas de referencia: Diciembre 2026</div>
+        <div id="estadoTarifas" class="tarifas-badge">🟡 Tarifas base integradas (editables manualmente)</div>
         <button type="button" class="btn-ejemplo" onclick="cargarEjemplo()">✨ Probar con ejemplo</button>
     </div>
     
@@ -120,6 +120,7 @@
             <div class="input-group">
                 <label for="pesoRealLog">Peso Real (KG)</label>
                 <input type="text" id="pesoRealLog" inputmode="decimal" placeholder="Ej: 0.8" oninput="calcularVolumetrico()">
+                <div id="avisoPesoLog" class="aviso-peso" style="display:none;"></div>
             </div>
         </div>
 
@@ -344,6 +345,7 @@
                     <div>
                         <label for="pesoRealTN">Peso Real (KG)</label>
                         <input type="text" id="pesoRealTN" inputmode="decimal" placeholder="Ej: 0.8" oninput="calcularVolumetricoTN()">
+                        <div id="avisoPesoTN" class="aviso-peso" style="display:none;"></div>
                     </div>
                     <div>
                         <label for="costoEmbalajeTN">Costo de Embalaje ($)</label>
@@ -477,11 +479,44 @@
         </div>
     </div>
 
+    <!-- META DE GANANCIA TOTAL (GLOBAL) -->
+    <section class="meta-card" id="bloque-meta-ganancia">
+        <div class="meta-header">
+            <h3>🎯 Meta de Ganancia Total ($)</h3>
+            <p class="microcopy-help">Calculá cuántas ventas necesitás para llegar a tu objetivo limpio en el bolsillo.</p>
+        </div>
+
+        <div class="input-group meta-input-wrap">
+            <label for="metaGananciaTotal">¿Cuánto querés ganar neto en total? ($)</label>
+            <input type="text" id="metaGananciaTotal" inputmode="numeric" value="500.000" placeholder="Ej: 500.000" oninput="formatearEntrada(this)">
+        </div>
+
+        <div class="meta-grid">
+            <div class="meta-stat">
+                <span class="meta-stat-label" id="labelMetaUnidadesPrincipal">Ventas necesarias</span>
+                <span class="meta-stat-value" id="metaUnidadesAds">0 u.</span>
+            </div>
+            <div class="meta-stat" id="metaBoxOrganico" style="display:none;">
+                <span class="meta-stat-label">Ventas en Orgánico (sin Ads)</span>
+                <span class="meta-stat-value meta-value-green" id="metaUnidadesOrganicas">0 u.</span>
+            </div>
+            <div class="meta-stat">
+                <span class="meta-stat-label">Inversión en Mercadería</span>
+                <span class="meta-stat-value" id="metaInversionMercaderia">$0</span>
+            </div>
+            <div class="meta-stat">
+                <span class="meta-stat-label">Facturación Bruta Total</span>
+                <span class="meta-stat-value meta-value-accent" id="metaFacturacionBruta">$0</span>
+            </div>
+        </div>
+        <p id="metaNota" class="microcopy-help" style="margin-top: 8px; text-align: center;"></p>
+    </section>
+
     <!-- COMPARADOR DE CANALES EN TIEMPO REAL -->
     <section class="comparator-card" id="comparador-canales">
         <div class="comparator-header">
             <h3>Comparativa Rápida entre Canales</h3>
-            <p class="microcopy-help">Mismo costo, margen, peso y zona aplicados a los 3 canales.</p>
+            <p class="microcopy-help">Mismo costo, margen, peso, zona y meta de ganancia aplicados a los 3 canales.</p>
         </div>
         <div class="comparator-table-wrap">
             <table class="comparator-table">
@@ -490,6 +525,7 @@
                         <th>Canal</th>
                         <th>Precio Final</th>
                         <th>Costos Totales</th>
+                        <th>Ventas Meta</th>
                         <th>Estado</th>
                     </tr>
                 </thead>
@@ -498,18 +534,21 @@
                         <td>Logística Directa</td>
                         <td>$0</td>
                         <td>$0</td>
+                        <td>-</td>
                         <td><span class="comp-badge comp-neutral">-</span></td>
                     </tr>
                     <tr>
                         <td>Tiendanube</td>
                         <td>$0</td>
                         <td>$0</td>
+                        <td>-</td>
                         <td><span class="comp-badge comp-neutral">-</span></td>
                     </tr>
                     <tr>
                         <td>Mercado Libre</td>
                         <td>$0</td>
                         <td>$0</td>
+                        <td>-</td>
                         <td><span class="comp-badge comp-neutral">-</span></td>
                     </tr>
                 </tbody>

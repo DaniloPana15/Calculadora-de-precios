@@ -344,13 +344,19 @@ function actualizarOpcionesCourierTN() {
     });
 }
 
-function actualizarBadgeEstadoTarifas(fechaTexto) {
+function actualizarBadgeEstadoTarifas(fechaTexto, origen = 'base') {
     const el = document.getElementById('estadoTarifas');
     if (!el) return;
-    el.innerText = `🟢 Tarifas de referencia: ${fechaTexto || FECHA_ACTUALIZACION_DEFAULT}`;
+    if (origen === 'sheet') {
+        el.innerText = `🟢 Tarifas en vivo: ${fechaTexto || FECHA_ACTUALIZACION_DEFAULT}`;
+    } else if (origen === 'cache') {
+        el.innerText = `🟢 Tarifas guardadas: ${fechaTexto || FECHA_ACTUALIZACION_DEFAULT}`;
+    } else {
+        el.innerText = `🟡 Tarifas base integradas (editables manualmente)`;
+    }
 }
 
-function aplicarFilasTarifas(filas) {
+function aplicarFilasTarifas(filas, origen = 'sheet') {
     let fechaLeida = FECHA_ACTUALIZACION_DEFAULT;
 
     filas.forEach(fila => {
@@ -419,7 +425,7 @@ function aplicarFilasTarifas(filas) {
     });
 
     actualizarOpcionesCourierTN();
-    actualizarBadgeEstadoTarifas(fechaLeida);
+    actualizarBadgeEstadoTarifas(fechaLeida, origen);
 
     const displayFijo = document.getElementById('displayCostoFijo');
     if (displayFijo) {
@@ -439,19 +445,19 @@ function cargarDesdeCacheLocal() {
         const raw = localStorage.getItem(TARIFAS_CACHE_KEY);
         if (!raw) {
             actualizarOpcionesCourierTN();
-            actualizarBadgeEstadoTarifas(FECHA_ACTUALIZACION_DEFAULT);
+            actualizarBadgeEstadoTarifas(FECHA_ACTUALIZACION_DEFAULT, 'base');
             return false;
         }
         const cache = JSON.parse(raw);
         if (cache && Array.isArray(cache.filas) && cache.filas.length > 0) {
-            aplicarFilasTarifas(cache.filas);
+            aplicarFilasTarifas(cache.filas, 'cache');
             return true;
         }
     } catch (e) {
         // Fallback silencioso a tarifas por defecto
     }
     actualizarOpcionesCourierTN();
-    actualizarBadgeEstadoTarifas(FECHA_ACTUALIZACION_DEFAULT);
+    actualizarBadgeEstadoTarifas(FECHA_ACTUALIZACION_DEFAULT, 'base');
     return false;
 }
 
@@ -472,7 +478,7 @@ async function cargarTarifasDinamicas() {
         const filas = parsearCSV(textoCSV);
 
         if (filas.length > 0) {
-            aplicarFilasTarifas(filas);
+            aplicarFilasTarifas(filas, 'sheet');
             try {
                 localStorage.setItem(TARIFAS_CACHE_KEY, JSON.stringify({
                     filas,
@@ -541,8 +547,22 @@ function actualizarReglasCR() {
     calcularCostoFlete();
 }
 
+function actualizarAvisoPeso(pesoReal, elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    if (pesoReal > 50) {
+        const sugerenciaKg = (pesoReal / 1000).toFixed(3).replace(/\.?0+$/, '');
+        el.innerText = `⚠️ ¿Escribiste en gramos? Si pesa ${pesoReal.toLocaleString('es-AR')} g, escribí "${sugerenciaKg}" (en kilos).`;
+        el.style.display = 'block';
+    } else {
+        el.innerText = '';
+        el.style.display = 'none';
+    }
+}
+
 function calcularVolumetrico() {
     const pesoReal = obtenerNumeroDecimal('pesoRealLog');
+    actualizarAvisoPeso(pesoReal, 'avisoPesoLog');
     const ancho = obtenerNumeroDecimal('ancho');
     const alto = obtenerNumeroDecimal('alto');
     const largo = obtenerNumeroDecimal('largo');
@@ -647,6 +667,7 @@ function obtenerTotalEnvioAutomaticoTN(courierTN, zona, modalidad, tramo, embala
 function calcularVolumetricoTN() {
     const courierTN = document.getElementById('courierTN')?.value || 'envio_nube';
     const pesoReal = obtenerNumeroDecimal('pesoRealTN');
+    actualizarAvisoPeso(pesoReal, 'avisoPesoTN');
     const ancho = obtenerNumeroDecimal('anchoTN');
     const alto = obtenerNumeroDecimal('altoTN');
     const largo = obtenerNumeroDecimal('largoTN');
@@ -940,12 +961,71 @@ function actualizarResumenTiendanube(tasas) {
     }
 }
 
+function actualizarMetaGanancia(costoProd, precioFinal, gananciaLimpiaAds, gananciaLimpiaOrganica) {
+    const elUnidadesAds = document.getElementById('metaUnidadesAds');
+    const elUnidadesOrg = document.getElementById('metaUnidadesOrganicas');
+    const elBoxOrg = document.getElementById('metaBoxOrganico');
+    const elLabelPrincipal = document.getElementById('labelMetaUnidadesPrincipal');
+    const elInversion = document.getElementById('metaInversionMercaderia');
+    const elFacturacion = document.getElementById('metaFacturacionBruta');
+    const elNota = document.getElementById('metaNota');
+
+    if (!elUnidadesAds || !elInversion || !elFacturacion) return;
+
+    const usaAds = (modoActual === 'meli' || modoActual === 'tiendanube');
+    if (elBoxOrg) elBoxOrg.style.display = usaAds ? 'flex' : 'none';
+    if (elLabelPrincipal) {
+        elLabelPrincipal.innerText = usaAds ? 'Ventas con Ads' : 'Ventas necesarias';
+    }
+
+    const metaTotal = obtenerNumero('metaGananciaTotal');
+
+    if (costoProd <= 0 || metaTotal <= 0 || gananciaLimpiaAds <= 0 || precioFinal <= 0) {
+        elUnidadesAds.innerText = '0 u.';
+        if (elUnidadesOrg) elUnidadesOrg.innerText = '0 u.';
+        elInversion.innerText = '$0';
+        elFacturacion.innerText = '$0';
+        if (elNota) {
+            if (costoProd <= 0) {
+                elNota.innerText = 'Ingresá el costo del producto para calcular cuántas ventas necesitás.';
+            } else if (metaTotal <= 0) {
+                elNota.innerText = 'Ingresá una meta de ganancia mayor a $0.';
+            } else {
+                elNota.innerText = 'Con margen o ganancia $0 no es posible alcanzar la meta.';
+            }
+        }
+        return;
+    }
+
+    const unidadesAds = Math.ceil(metaTotal / gananciaLimpiaAds);
+    const inversionMercaderia = Math.round(unidadesAds * costoProd);
+    const facturacionBruta = Math.round(unidadesAds * precioFinal);
+
+    elUnidadesAds.innerText = `${unidadesAds.toLocaleString('es-AR')} u.`;
+    elInversion.innerText = `$${inversionMercaderia.toLocaleString('es-AR')}`;
+    elFacturacion.innerText = `$${facturacionBruta.toLocaleString('es-AR')}`;
+
+    let unidadesOrg = 0;
+    if (usaAds && elUnidadesOrg) {
+        unidadesOrg = (gananciaLimpiaOrganica > 0) ? Math.ceil(metaTotal / gananciaLimpiaOrganica) : 0;
+        elUnidadesOrg.innerText = unidadesOrg > 0 ? `${unidadesOrg.toLocaleString('es-AR')} u.` : '-';
+    }
+
+    if (elNota) {
+        if (usaAds && unidadesOrg > 0 && unidadesOrg < unidadesAds) {
+            elNota.innerText = `Inversión y facturación calculadas sobre ${unidadesAds.toLocaleString('es-AR')} ventas con Ads (en Orgánico necesitás solo ${unidadesOrg.toLocaleString('es-AR')} u.).`;
+        } else {
+            elNota.innerText = `Con ${unidadesAds.toLocaleString('es-AR')} ventas ganás $${Math.round(unidadesAds * gananciaLimpiaAds).toLocaleString('es-AR')} netos.`;
+        }
+    }
+}
+
 function simularCanalesComparador(costoProd, margen) {
     if (costoProd <= 0) {
         return {
-            logistica: { valido: false, precioFinal: 0, costosTotales: 0 },
-            tiendanube: { valido: false, precioFinal: 0, costosTotales: 0 },
-            meli: { valido: false, precioFinal: 0, costosTotales: 0 }
+            logistica: { valido: false, precioFinal: 0, costosTotales: 0, gananciaNeta: 0, gananciaOrganica: 0 },
+            tiendanube: { valido: false, precioFinal: 0, costosTotales: 0, gananciaNeta: 0, gananciaOrganica: 0 },
+            meli: { valido: false, precioFinal: 0, costosTotales: 0, gananciaNeta: 0, gananciaOrganica: 0 }
         };
     }
 
@@ -989,7 +1069,7 @@ function simularCanalesComparador(costoProd, margen) {
     const tasaImpLog = obtenerNumeroDecimal('porcentajeImpuestosLog') / 100;
     const tasaTotalLog = tasaCR + tasaImpLog;
 
-    let resLog = { valido: false, precioFinal: 0, costosTotales: 0 };
+    let resLog = { valido: false, precioFinal: 0, costosTotales: 0, gananciaNeta: 0, gananciaOrganica: 0 };
     if (tasaTotalLog < 1) {
         const precioLog = Math.ceil((costoProd + gananciaObjetivo + fleteLog + embalaje + seguroLog) / (1 - tasaTotalLog));
         const comLog = Math.round(precioLog * tasaCR);
@@ -998,7 +1078,9 @@ function simularCanalesComparador(costoProd, margen) {
         resLog = {
             valido: true,
             precioFinal: precioLog,
-            costosTotales: Math.max(0, Math.round(precioLog - costoProd - ganLog))
+            costosTotales: Math.max(0, Math.round(precioLog - costoProd - ganLog)),
+            gananciaNeta: ganLog,
+            gananciaOrganica: ganLog
         };
     }
 
@@ -1019,7 +1101,7 @@ function simularCanalesComparador(costoProd, margen) {
     const cpaAdsTN = (tipoAdsTN === 'cpa') ? obtenerNumero('valorAdsTN') : 0;
     const tasaTotalTN = tasasTN.tasaPasarelaConIVA + tasasTN.tasaTransaccionTN + tasasTN.tasaCuotasConIVA + tasasTN.tasaImpuestos + tasaAdsTN;
 
-    let resTN = { valido: false, precioFinal: 0, costosTotales: 0 };
+    let resTN = { valido: false, precioFinal: 0, costosTotales: 0, gananciaNeta: 0, gananciaOrganica: 0 };
     if (tasaTotalTN < 1) {
         const precioTN = Math.ceil((costoProd + gananciaObjetivo + costoEnvioAbsorbidoTN + cpaAdsTN) / (1 - tasaTotalTN));
         const mPasarela = Math.round(precioTN * tasasTN.tasaPasarelaConIVA);
@@ -1031,7 +1113,9 @@ function simularCanalesComparador(costoProd, margen) {
         resTN = {
             valido: true,
             precioFinal: precioTN,
-            costosTotales: Math.max(0, Math.round(precioTN - costoProd - ganTN))
+            costosTotales: Math.max(0, Math.round(precioTN - costoProd - ganTN)),
+            gananciaNeta: ganTN,
+            gananciaOrganica: ganTN + mAds
         };
     }
 
@@ -1047,7 +1131,7 @@ function simularCanalesComparador(costoProd, margen) {
     const pctImpMeli = obtenerNumeroDecimal('porcentajeImpuestos') / 100;
     const tasaTotalMeli = pctMeli + pctAdsMeli + pctImpMeli;
 
-    let resMeli = { valido: false, precioFinal: 0, costosTotales: 0 };
+    let resMeli = { valido: false, precioFinal: 0, costosTotales: 0, gananciaNeta: 0, gananciaOrganica: 0 };
     if (tasaTotalMeli < 1) {
         let fijoMeli = costoFijoBaseMeli;
         let precioMeli = Math.ceil((costoProd + gananciaObjetivo + envioMeli + fijoMeli) / (1 - tasaTotalMeli));
@@ -1062,7 +1146,9 @@ function simularCanalesComparador(costoProd, margen) {
         resMeli = {
             valido: true,
             precioFinal: precioMeli,
-            costosTotales: Math.max(0, Math.round(precioMeli - costoProd - ganMeli))
+            costosTotales: Math.max(0, Math.round(precioMeli - costoProd - ganMeli)),
+            gananciaNeta: ganMeli,
+            gananciaOrganica: ganMeli + mAdsMeli
         };
     }
 
@@ -1077,6 +1163,7 @@ function actualizarComparadorCanales(costoProd, margen) {
     const tbody = document.getElementById('tbodyComparador');
     if (!tbody) return;
 
+    const metaTotal = obtenerNumero('metaGananciaTotal');
     const resultados = simularCanalesComparador(costoProd, margen);
     const lista = [
         { key: 'logistica', nombre: 'Logística Directa', ...resultados.logistica },
@@ -1099,6 +1186,7 @@ function actualizarComparadorCanales(costoProd, margen) {
                 <td>${item.nombre}</td>
                 <td>$0</td>
                 <td>$0</td>
+                <td>-</td>
                 <td><span class="comp-badge comp-neutral">-</span></td>
             </tr>`;
         }
@@ -1107,6 +1195,7 @@ function actualizarComparadorCanales(costoProd, margen) {
             return `<tr>
                 <td>${item.nombre}</td>
                 <td>Tasa ≥ 100%</td>
+                <td>-</td>
                 <td>-</td>
                 <td><span class="comp-badge comp-expensive">Revisar %</span></td>
             </tr>`;
@@ -1123,10 +1212,17 @@ function actualizarComparadorCanales(costoProd, margen) {
             badgeHTML = '<span class="comp-badge comp-neutral">Único válido</span>';
         }
 
+        let ventasMetaTxt = '-';
+        if (metaTotal > 0 && item.gananciaNeta > 0) {
+            const unidades = Math.ceil(metaTotal / item.gananciaNeta);
+            ventasMetaTxt = `${unidades.toLocaleString('es-AR')} u.`;
+        }
+
         return `<tr>
             <td>${item.nombre}</td>
             <td>$${item.precioFinal.toLocaleString('es-AR')}</td>
             <td>$${item.costosTotales.toLocaleString('es-AR')}</td>
+            <td>${ventasMetaTxt}</td>
             <td>${badgeHTML}</td>
         </tr>`;
     }).join('');
@@ -1222,6 +1318,7 @@ function calcular() {
             if (labelGananciaOrganica) labelGananciaOrganica.innerText = 'Ganancia Neta (Venta Orgánica / Sin Ads)';
         }
 
+        actualizarMetaGanancia(0, 0, 0, 0);
         actualizarComparadorCanales(0, margen);
         return;
     }
@@ -1261,6 +1358,7 @@ function calcular() {
             document.getElementById('precioPublicado').innerText = "Tasa ≥ 100%";
             document.getElementById('contenedorPrecioLista').style.display = 'none';
             badge.style.display = "none";
+            actualizarMetaGanancia(costoProd, 0, 0, 0);
             actualizarComparadorCanales(costoProd, margen);
             return;
         }
@@ -1323,6 +1421,7 @@ function calcular() {
             document.getElementById('precioPublicado').innerText = "Tasa ≥ 100%";
             document.getElementById('contenedorPrecioLista').style.display = 'none';
             badge.style.display = "none";
+            actualizarMetaGanancia(costoProd, 0, 0, 0);
             actualizarComparadorCanales(costoProd, margen);
             return;
         }
@@ -1387,6 +1486,7 @@ function calcular() {
             document.getElementById('precioPublicado').innerText = "Tasa ≥ 100%";
             document.getElementById('contenedorPrecioLista').style.display = 'none';
             badge.style.display = "none";
+            actualizarMetaGanancia(costoProd, 0, 0, 0);
             actualizarComparadorCanales(costoProd, margen);
             return;
         }
@@ -1463,6 +1563,7 @@ function calcular() {
         badge.className = "badge-status status-great";
     }
 
+    actualizarMetaGanancia(costoProd, precioFinal, gananciaLimpiaAds, gananciaLimpiaOrganica);
     actualizarComparadorCanales(costoProd, margen);
 }
 
