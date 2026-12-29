@@ -54,8 +54,11 @@
 
     <h2 id="titulo-seccion">Armado de Precios Directo</h2>
     <div class="status-toolbar">
-        <div id="estadoTarifas" class="tarifas-badge">🟡 Tarifas base integradas (editables manualmente)</div>
-        <button type="button" class="btn-ejemplo" onclick="cargarEjemplo()">✨ Probar con ejemplo</button>
+        <div id="estadoTarifas" class="tarifas-badge">🟡 Tarifas base integradas (editables en ⚙️)</div>
+        <div class="toolbar-actions">
+            <button type="button" class="btn-config" id="btnConfigTarifas" onclick="abrirModalTarifas()">⚙️ Configurar tarifas</button>
+            <button type="button" class="btn-ejemplo" onclick="cargarEjemplo()">✨ Probar con ejemplo</button>
+        </div>
     </div>
     
     <!-- PANEL 1: LOGÍSTICA DIRECTA -->
@@ -556,6 +559,214 @@
         </div>
     </section>
 </main>
+
+<!-- MODAL: CONFIGURAR TARIFAS Y PORCENTAJES -->
+<div id="modalTarifas" class="modal-overlay" style="display:none;" onclick="cerrarModalSiBackdrop(event)">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTarifasTitle">
+        <div class="modal-header">
+            <h3 id="modalTarifasTitle">⚙️ Configurar tarifas</h3>
+            <button type="button" class="modal-close" aria-label="Cerrar" onclick="cerrarModalTarifas()">×</button>
+        </div>
+
+        <div class="modal-tabs">
+            <button type="button" class="modal-tab-btn active" id="cfg-tab-btn-sheets" onclick="cambiarTabConfig('sheets')">Google Sheets</button>
+            <button type="button" class="modal-tab-btn" id="cfg-tab-btn-porcentajes" onclick="cambiarTabConfig('porcentajes')">Tiendanube &amp; MeLi</button>
+            <button type="button" class="modal-tab-btn" id="cfg-tab-btn-logistica" onclick="cambiarTabConfig('logistica')">Logística</button>
+        </div>
+
+        <div id="cfgStatusMsg" class="cfg-status-msg" style="display:none;"></div>
+
+        <div class="modal-body">
+            <!-- PESTAÑA 1: CONEXIÓN GOOGLE SHEETS -->
+            <div id="cfg-panel-sheets">
+                <div class="input-group">
+                    <label for="cfgSheetUrl">Enlace CSV público de Google Sheets</label>
+                    <input type="url" id="cfgSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv">
+                    <p class="microcopy-help">En tu planilla: Archivo → Compartir → Publicar en la web → elegí formato CSV y pegá el enlace acá.</p>
+                </div>
+
+                <div class="cfg-btn-row">
+                    <button type="button" class="btn-cfg-primary" onclick="guardarYSincronizarSheet()">Guardar y Sincronizar ahora</button>
+                    <button type="button" class="btn-cfg-danger" onclick="restaurarTarifasBase()">Restaurar valores base</button>
+                </div>
+
+                <div class="cfg-guide-box">
+                    <div class="cfg-guide-title">Guía rápida de columnas (fila 1 del CSV):</div>
+                    <p><strong>Columnas:</strong> <code>tipo, courier_o_plataforma, zona_o_clave, modalidad, peso_o_parametro, valor, tipo_tarifa</code></p>
+                    <p><strong>Tipos aceptados:</strong> <code>logistica</code>, <code>tiendanube</code> (envío nube/app), <code>tiendanube_pct</code> (plan/pasarela/cuotas en %), <code>meli</code> (costo_fijo / umbral_envio), <code>meli_cat</code> (clasica / premium / envio_base) y <code>meta</code> (fecha_actualizacion).</p>
+                    <p><strong>Ejemplo:</strong> <code>tiendanube_pct, plan, esencial, , , 2</code> o <code>logistica, CA, z1, domicilio, 1, 8900, ecommerce</code>.</p>
+                </div>
+            </div>
+
+            <!-- PESTAÑA 2: PORCENTAJES TIENDANUBE & MELI -->
+            <div id="cfg-panel-porcentajes" style="display:none;">
+                <div class="form-section-title tn-section-title" style="margin-top:0;">Planes Tiendanube (% medios externos)</div>
+                <div class="grid-2">
+                    <div class="input-group">
+                        <label for="cfgPlanInicial">Inicial (%)</label>
+                        <input type="text" id="cfgPlanInicial" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPlanEsencial">Esencial (%)</label>
+                        <input type="text" id="cfgPlanEsencial" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPlanImpulso">Impulso (%)</label>
+                        <input type="text" id="cfgPlanImpulso" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPlanEscala">Escala (%)</label>
+                        <input type="text" id="cfgPlanEscala" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                </div>
+
+                <div class="form-section-title tn-section-title">Pasarelas de Pago (% base sin IVA)</div>
+                <div class="grid-2">
+                    <div class="input-group">
+                        <label for="cfgPasPn1d">Pago Nube 1 día (%)</label>
+                        <input type="text" id="cfgPasPn1d" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasPn7d">Pago Nube 7 días (%)</label>
+                        <input type="text" id="cfgPasPn7d" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasPn14d">Pago Nube 14 días (%)</label>
+                        <input type="text" id="cfgPasPn14d" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasPn30d">Pago Nube 30 días (%)</label>
+                        <input type="text" id="cfgPasPn30d" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasPnTransf">Transferencia (%)</label>
+                        <input type="text" id="cfgPasPnTransf" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasMpInst">Mercado Pago Inst. (%)</label>
+                        <input type="text" id="cfgPasMpInst" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasMp14d">Mercado Pago 14 días (%)</label>
+                        <input type="text" id="cfgPasMp14d" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgPasMp35d">Mercado Pago 35 días (%)</label>
+                        <input type="text" id="cfgPasMp35d" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                </div>
+
+                <div class="form-section-title tn-section-title">Cuotas sin interés (% base sin IVA)</div>
+                <div class="grid-3">
+                    <div class="input-group">
+                        <label for="cfgCuota2">2 cuotas (%)</label>
+                        <input type="text" id="cfgCuota2" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgCuota3">3 cuotas (%)</label>
+                        <input type="text" id="cfgCuota3" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgCuota6">6 cuotas (%)</label>
+                        <input type="text" id="cfgCuota6" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                </div>
+
+                <div class="form-section-title" style="color:#ffe600; border-bottom-color: rgba(255, 230, 0, 0.25);">Mercado Libre (Reglas y Categorías)</div>
+                <div class="grid-2">
+                    <div class="input-group">
+                        <label for="cfgMeliCostoFijo">Costo fijo / unidad ($)</label>
+                        <input type="text" id="cfgMeliCostoFijo" inputmode="numeric" oninput="guardarEdicionPorcentajes(this)">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgMeliUmbral">Umbral envío / exento ($)</label>
+                        <input type="text" id="cfgMeliUmbral" inputmode="numeric" oninput="guardarEdicionPorcentajes(this)">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="cfgMeliCatSelect">Categoría a editar</label>
+                    <select id="cfgMeliCatSelect" onchange="cargarCategoriaMeliEnConfig()"></select>
+                </div>
+                <div class="grid-3">
+                    <div class="input-group">
+                        <label for="cfgMeliClasica">% Clásica</label>
+                        <input type="text" id="cfgMeliClasica" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgMeliPremium">% Premium</label>
+                        <input type="text" id="cfgMeliPremium" inputmode="decimal" oninput="guardarEdicionPorcentajes()">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgMeliEnvioBase">Envío base ($)</label>
+                        <input type="text" id="cfgMeliEnvioBase" inputmode="numeric" oninput="guardarEdicionPorcentajes(this)">
+                    </div>
+                </div>
+                <p class="microcopy-help">Todos los cambios se guardan automáticamente y actualizan las 3 pestañas al instante.</p>
+            </div>
+
+            <!-- PESTAÑA 3: LOGÍSTICA (CA / ANDREANI / OCA / ENVÍO NUBE) -->
+            <div id="cfg-panel-logistica" style="display:none;">
+                <div class="grid-2">
+                    <div class="input-group">
+                        <label for="cfgLogCourier">Correo / Servicio</label>
+                        <select id="cfgLogCourier" onchange="cargarTarifasLogEnConfig()">
+                            <option value="CA">Correo Argentino</option>
+                            <option value="ANDREANI">Andreani</option>
+                            <option value="OCA">OCA</option>
+                            <option value="ENVIO_NUBE">Envío Nube</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgLogTipo">Tipo de Tarifa</label>
+                        <select id="cfgLogTipo" onchange="cargarTarifasLogEnConfig()">
+                            <option value="ecommerce">E-commerce / Convenio</option>
+                            <option value="mostrador">Mostrador / Particular</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgLogZona">Zona</label>
+                        <select id="cfgLogZona" onchange="cargarTarifasLogEnConfig()">
+                            <option value="z1">Z1: Local / AMBA</option>
+                            <option value="z2">Z2: Cercana</option>
+                            <option value="z3">Z3: Media (Norte/Cuyo)</option>
+                            <option value="z4">Z4: Lejana (Patagonia)</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgLogModalidad">Modalidad</label>
+                        <select id="cfgLogModalidad" onchange="cargarTarifasLogEnConfig()">
+                            <option value="sucursal">A Sucursal</option>
+                            <option value="domicilio">A Domicilio</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-section-title" style="margin-top:4px;">Tarifas por tramo de peso ($)</div>
+                <div class="grid-2">
+                    <div class="input-group">
+                        <label for="cfgLogPeso1">Hasta 1 kg ($)</label>
+                        <input type="text" id="cfgLogPeso1" inputmode="numeric" oninput="guardarEdicionLogistica(this)">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgLogPeso5">Hasta 5 kg ($)</label>
+                        <input type="text" id="cfgLogPeso5" inputmode="numeric" oninput="guardarEdicionLogistica(this)">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgLogPeso10">Hasta 10 kg ($)</label>
+                        <input type="text" id="cfgLogPeso10" inputmode="numeric" oninput="guardarEdicionLogistica(this)">
+                    </div>
+                    <div class="input-group">
+                        <label for="cfgLogPeso15">Hasta 15 kg ($)</label>
+                        <input type="text" id="cfgLogPeso15" inputmode="numeric" oninput="guardarEdicionLogistica(this)">
+                    </div>
+                </div>
+
+                <p class="microcopy-help" id="cfgLogNota">Elegí correo, tipo, zona y modalidad. Cada cambio se guarda en tu navegador y actualiza fletes y comparativa al instante.</p>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script src="script.js"></script>
 </body>
